@@ -367,6 +367,8 @@ int FAACAPI faacEncEncode(faacEncHandle hpEncoder,
     unsigned int offset;
     BitStream *bitStream; /* bitstream used for writing the frame to */
 #ifdef DRM
+    int drmbook[MAX_CHANNELS][MAX_SCFAC_BANDS];
+    int drmsf[MAX_CHANNELS][MAX_SCFAC_BANDS];
     int desbits, diff;
     faac_real fix;
 #endif
@@ -580,7 +582,17 @@ int FAACAPI faacEncEncode(faacEncHandle hpEncoder,
     /* loop the quantization until the desired bit-rate is reached */
     diff = 1; /* to enter while loop */
     hEncoder->aacquantCfg.quality = 120; /* init quality setting */
+    /* the quantizer skips the bands which have a codebook and adds to the scale
+       factors: every turn has to start from what AACstereo left */
+    for (channel = 0; channel < numChannels; channel++) {
+        memcpy(drmbook[channel], coderInfo[channel].book, sizeof(drmbook[channel]));
+        memcpy(drmsf[channel], coderInfo[channel].sf, sizeof(drmsf[channel]));
+    }
     while (diff > 0) { /* if too many bits, do it again */
+    for (channel = 0; channel < numChannels; channel++) {
+        memcpy(coderInfo[channel].book, drmbook[channel], sizeof(drmbook[channel]));
+        memcpy(coderInfo[channel].sf, drmsf[channel], sizeof(drmsf[channel]));
+    }
 #endif
     for (channel = 0; channel < numChannels; channel++) {
         BlocQuant(&coderInfo[channel], hEncoder->freqBuff[channel],
