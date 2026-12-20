@@ -363,7 +363,7 @@ int FAACAPI faacEncEncode(faacEncHandle hpEncoder,
 {
     faacEncStruct* hEncoder = (faacEncStruct*)hpEncoder;
     unsigned int channel, i;
-    int sb, frameBytes;
+    int sb, frameBytes = 0;
     unsigned int offset;
     BitStream *bitStream; /* bitstream used for writing the frame to */
 #ifdef DRM

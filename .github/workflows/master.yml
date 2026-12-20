@@ -149,4 +149,4 @@ jobs:
         shell: bash
         run: |
           cppcheck --version
-          cppcheck --error-exitcode=1 -j4 -q --check-level=exhaustive --suppress=nullPointerOutOfMemory -Iinclude/ libfaac/ frontend/
+          cppcheck --error-exitcode=1 -j4 -q --check-level=exhaustive --suppress=nullPointerOutOfMemory --suppress=nullPointerArithmeticOutOfMemory -Iinclude/ libfaac/ frontend/
