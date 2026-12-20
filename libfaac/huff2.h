@@ -28,6 +28,9 @@ enum {
     HCB_NONE
 };
 
+#ifdef DRM
+void huffempty(CoderInfo *coder, int len);
+#endif
 int huffbook(CoderInfo *coderInfo,
              int *qs /* quantized spectrum */,
              int len);

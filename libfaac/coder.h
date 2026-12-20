@@ -129,7 +129,6 @@ typedef struct {
 #ifdef DRM
     int num_data_cw[FRAME_LEN];
     int cur_cw;
-    int all_sfb;
 
     int iLenLongestCW;
     int iLenReordSpData;

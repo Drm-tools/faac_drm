@@ -97,6 +97,9 @@ static int PutBitHcr(BitStream *bitStream,
                      unsigned long data,
                      int numBit);
 static int rewind_word(int W, int len);
+static int WriteDRMSideInfo(CoderInfo *coderInfo,
+                            BitStream *bitStream,
+                            int writeFlag);
 static int WriteReorderedSpectralData(CoderInfo *coderInfo,
                                       BitStream *bitStream,
                                       int writeFlag);
@@ -436,9 +439,23 @@ static int WriteCPE(CoderInfo *coderInfoL,
             bits += (numWindows*maxSfb*LEN_MASK);
     }
 
+#ifdef DRM
+    /* aac_scalable_main_element(), ISO/IEC 14496-3 table 4.4.13: both channels share the
+       ics_info (they always have the same block type and grouping) and the parts are
+       interleaved */
+    bits += WriteDRMSideInfo(coderInfoL, bitStream, writeFlag);
+    bits += WriteDRMSideInfo(coderInfoR, bitStream, writeFlag);
+    bits += WriteTNSData(coderInfoL, bitStream, writeFlag);
+    bits += WriteTNSData(coderInfoR, bitStream, writeFlag);
+    if (writeFlag)
+        calc_CRC(bitStream, bits);
+    bits += WriteReorderedSpectralData(coderInfoL, bitStream, writeFlag);
+    bits += WriteReorderedSpectralData(coderInfoR, bitStream, writeFlag);
+#else
     /* Write individual_channel_stream elements */
     bits += WriteICS(coderInfoL, bitStream, channelInfo->common_window, objectType, writeFlag);
     bits += WriteICS(coderInfoR, bitStream, channelInfo->common_window, objectType, writeFlag);
+#endif
 
     return bits;
 }
@@ -533,22 +550,45 @@ static int WriteICSInfo(CoderInfo *coderInfo,
             PutBit(bitStream, coderInfo->sfbn, LEN_MAX_SFBL);
         }
         bits += LEN_MAX_SFBL;
-#ifdef DRM
-    }
-    if (writeFlag) {
-        PutBit(bitStream,coderInfo->tnsInfo.tnsDataPresent,LEN_TNS_PRES);
-    }
-    bits += LEN_TNS_PRES;
-#endif
-            bits++;
-            if (writeFlag)
-                PutBit(bitStream, 0, LEN_PRED_PRES);  /* predictor_data_present */
 #ifndef DRM
-    }
+        bits++;
+        if (writeFlag)
+            PutBit(bitStream, 0, LEN_PRED_PRES);  /* predictor_data_present */
 #endif
+    }
 
     return bits;
 }
+
+#ifdef DRM
+/* The flags and the side information of one channel */
+static int WriteDRMSideInfo(CoderInfo *coderInfo,
+                            BitStream *bitStream,
+                            int writeFlag)
+{
+    int bits = LEN_TNS_PRES + LEN_PRED_PRES + LEN_GLOB_GAIN;
+
+    if (writeFlag) {
+        PutBit(bitStream, coderInfo->tnsInfo.tnsDataPresent, LEN_TNS_PRES);
+        PutBit(bitStream, 0, LEN_PRED_PRES);  /* ltp_data_present */
+        PutBit(bitStream, coderInfo->global_gain, LEN_GLOB_GAIN);
+    }
+
+    bits += writebooks(coderInfo, bitStream, writeFlag);
+    bits += writesf(coderInfo, bitStream, writeFlag);
+
+    if (writeFlag) {
+        /* length_of_reordered_spectral_data */
+        PutBit(bitStream, coderInfo->iLenReordSpData, LEN_HCR_REORDSD);
+
+        /* length_of_longest_codeword */
+        PutBit(bitStream, coderInfo->iLenLongestCW, LEN_HCR_LONGCW);
+    }
+    bits += LEN_HCR_REORDSD + LEN_HCR_LONGCW;
+
+    return bits;
+}
+#endif
 
 static int WriteICS(CoderInfo *coderInfo,
                     BitStream *bitStream,
@@ -560,51 +600,32 @@ static int WriteICS(CoderInfo *coderInfo,
     /* returns the number of bits written to the bitstream */
     int bits = 0;
 
-#ifndef DRM
-    /* Write the 8-bit global_gain */
-    if (writeFlag)
-        PutBit(bitStream, coderInfo->global_gain, LEN_GLOB_GAIN);
-    bits += LEN_GLOB_GAIN;
-#endif
-
-    /* Write ics information */
-    if (!commonWindow) {
-        bits += WriteICSInfo(coderInfo, bitStream, objectType, commonWindow, writeFlag);
-    }
-
 #ifdef DRM
-    /* Write the 8-bit global_gain */
-    if (writeFlag)
-        PutBit(bitStream, coderInfo->global_gain, LEN_GLOB_GAIN);
-    bits += LEN_GLOB_GAIN;
-#endif
-
-    bits += writebooks(coderInfo, bitStream, writeFlag);
-    bits += writesf(coderInfo, bitStream, writeFlag);
-#ifdef DRM
-    if (writeFlag) {
-        /* length_of_reordered_spectral_data */
-        PutBit(bitStream, coderInfo->iLenReordSpData, LEN_HCR_REORDSD);
-
-        /* length_of_longest_codeword */
-        PutBit(bitStream, coderInfo->iLenLongestCW, LEN_HCR_LONGCW);
-    }
-    bits += LEN_HCR_REORDSD + LEN_HCR_LONGCW;
-#else
-    bits += WritePulseData(coderInfo, bitStream, writeFlag);
-#endif
+    bits += WriteICSInfo(coderInfo, bitStream, objectType, commonWindow, writeFlag);
+    bits += WriteDRMSideInfo(coderInfo, bitStream, writeFlag);
     bits += WriteTNSData(coderInfo, bitStream, writeFlag);
-#ifndef DRM
-    bits += WriteGainControlData(coderInfo, bitStream, writeFlag);
-#endif
 
-#ifdef DRM
     /* DRM CRC calculation */
     if (writeFlag)
         calc_CRC(bitStream, bits);
 
     bits += WriteReorderedSpectralData(coderInfo, bitStream, writeFlag);
 #else
+    /* Write the 8-bit global_gain */
+    if (writeFlag)
+        PutBit(bitStream, coderInfo->global_gain, LEN_GLOB_GAIN);
+    bits += LEN_GLOB_GAIN;
+
+    /* Write ics information */
+    if (!commonWindow) {
+        bits += WriteICSInfo(coderInfo, bitStream, objectType, commonWindow, writeFlag);
+    }
+
+    bits += writebooks(coderInfo, bitStream, writeFlag);
+    bits += writesf(coderInfo, bitStream, writeFlag);
+    bits += WritePulseData(coderInfo, bitStream, writeFlag);
+    bits += WriteTNSData(coderInfo, bitStream, writeFlag);
+    bits += WriteGainControlData(coderInfo, bitStream, writeFlag);
     bits += WriteSpectralData(coderInfo, bitStream, writeFlag);
 #endif
 
@@ -878,7 +899,8 @@ int PutBit(BitStream *bitStream,
            unsigned long data,
            int numBit)
 {
-    /* write bits in packets according to buffer byte boundaries */
+    /* write bits in packets according to buffer byte boundaries. The buffer is cleared in
+       OpenBitStream, and DRM does not write in order: never touch the other bits */
 
     if (numBit == 0)
         return 0;
@@ -897,25 +919,23 @@ int PutBit(BitStream *bitStream,
 
     /* Fast path: bit write fits within the current byte */
     if (bitOffset + numBit <= 8) {
-        if (bitOffset == 0) *ptr = 0;
         *ptr |= (unsigned char)(data << (8 - bitOffset - numBit));
     } else {
         /* General case: multi-byte write */
         /* Handle first partial byte */
         int firstBits = 8 - bitOffset;
-        if (bitOffset == 0) *ptr = 0;
         *ptr++ |= (unsigned char)(data >> (numBit - firstBits));
         numBit -= firstBits;
 
         /* Handle full bytes */
         while (numBit >= 8) {
-            *ptr++ = (unsigned char)((data >> (numBit - 8)) & 0xFF);
+            *ptr++ |= (unsigned char)((data >> (numBit - 8)) & 0xFF);
             numBit -= 8;
         }
 
         /* Handle remaining bits in last byte */
         if (numBit > 0) {
-            *ptr = (unsigned char)((data & ((1UL << numBit) - 1)) << (8 - numBit));
+            *ptr |= (unsigned char)((data & ((1UL << numBit) - 1)) << (8 - numBit));
         }
     }
 
@@ -1047,7 +1067,8 @@ static int WriteReorderedSpectralData(CoderInfo *coder,
         /* presort codewords ------------------------------------------------ */
         /* classify codewords first */
         sfb_cnt = win_cnt = win_grp_cnt = coeff_cnt = last_sfb = acc_win_cnt = 0;
-        cur_sfb_len = sfb_offset[1] / groups[0];
+        /* the offsets are for one window */
+        cur_sfb_len = sfb_offset[1];
         cur_cb = coder->book[0];
         for (i = 0; i < num_cw; i++) {
             /* Set codeword info parameters */
@@ -1067,7 +1088,7 @@ static int WriteReorderedSpectralData(CoderInfo *coder,
                     win_cnt = 0;
 
                     sfb_cnt++; /* next sfb */
-                    if (sfb_cnt == coder->all_sfb) {
+                    if (sfb_cnt == coder->sfbn) {
                         sfb_cnt = 0;
 
                         acc_win_cnt += groups[win_grp_cnt];
@@ -1077,8 +1098,7 @@ static int WriteReorderedSpectralData(CoderInfo *coder,
                     /* new codebook and sfb length */
                     cur_cb = coder->book[sfb_cnt];
                     if (last_sfb < FRAME_LEN) {
-                        cur_sfb_len = (sfb_offset[sfb_cnt + 1] - sfb_offset[sfb_cnt])
-                            / groups[win_grp_cnt];
+                        cur_sfb_len = sfb_offset[sfb_cnt + 1] - sfb_offset[sfb_cnt];
                     }
                 }
             }
@@ -1136,6 +1156,9 @@ static int WriteReorderedSpectralData(CoderInfo *coder,
                 }
             }
         }
+
+        /* the codewords of the bands without data are not in the sorted list */
+        num_cw = cw_cnt;
 
         /* init segments */
         accsegmsize = 0;

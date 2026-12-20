@@ -321,8 +321,8 @@ static int huffcode(int *qs /* quantized spectrum */,
                     coder->num_data_cw[coder->cur_cw]++;
                     drmbits += blen;
 
-                    if (maxesc < data)
-                        maxesc = data;
+                    if (maxesc < abs(qp[0]))
+                        maxesc = abs(qp[0]);
 #endif
                 }
                 bits += blen;
@@ -339,8 +339,8 @@ static int huffcode(int *qs /* quantized spectrum */,
                     coder->num_data_cw[coder->cur_cw]++;
                     drmbits += blen;
 
-                    if (maxesc < data)
-                        maxesc = data;
+                    if (maxesc < abs(qp[1]))
+                        maxesc = abs(qp[1]);
 #endif
                 }
                 bits += blen;
@@ -402,6 +402,14 @@ static int huffcode(int *qs /* quantized spectrum */,
     return bits;
 }
 
+
+#ifdef DRM
+/* the reordered spectral data needs the (empty) codewords of the bands without data too */
+void huffempty(CoderInfo *coder, int len)
+{
+    huffcode(0, len, HCB_ZERO, coder);
+}
+#endif
 
 int huffbook(CoderInfo *coder,
              int *qs /* quantized spectrum */,

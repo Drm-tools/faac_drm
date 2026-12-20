@@ -196,6 +196,9 @@ static void qlevel(CoderInfo * __restrict coderInfo,
 
       if (coderInfo->book[coderInfo->bandcnt] != HCB_NONE)
       {
+#ifdef DRM
+          huffempty(coderInfo, gsize * (coderInfo->sfb_offset[sb+1] - coderInfo->sfb_offset[sb]));
+#endif
           coderInfo->bandcnt++;
           continue;
       }
@@ -208,6 +211,9 @@ static void qlevel(CoderInfo * __restrict coderInfo,
 
       if ((rmsx < NOISEFLOOR) || (!bandqual[sb]))
       {
+#ifdef DRM
+          huffempty(coderInfo, gsize * (end - start));
+#endif
           coderInfo->book[coderInfo->bandcnt++] = HCB_ZERO;
           continue;
       }
